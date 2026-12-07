@@ -1,6 +1,6 @@
 const { MessageFlags, SlashCommandBuilder } = require('discord.js');
-const userDB = require('../models/user_db.js');
 const serverDB = require('../models/server_db.js');
+const { registerBirthday } = require('../lib/birthday_celebrate.js');
 require('dotenv').config({ quiet: true });
 const Sentry = require('@sentry/node');
 // for using sentry
@@ -48,99 +48,9 @@ module.exports = {
 				// スラッシュコマンドの入力情報を取得
 				const newBirthdayMonth = interaction.options.getNumber('month');
 				const newBirthdayDay = interaction.options.getNumber('day');
-				// 2月29日を登録できるようにするために、うるう年の日付データを取得する。
-				const lastDay = new Date(2020, newBirthdayMonth, 0).getDate();
 
-				const userId = interaction.user.id;
-
-				if (newBirthdayMonth >= 1 && newBirthdayMonth <= 12) {
-					if (newBirthdayDay >= 1 && newBirthdayDay <= lastDay) {
-						const users = await userDB.findById(userId);
-						if (!users) {
-							// ユーザーDBに居ない場合は、新規登録
-							const profile = await userDB.create({
-								_id: userId,
-								serverIDs: [interaction.guild.id],
-								user_name: interaction.user.username,
-								birthday_month: newBirthdayMonth,
-								birthday_day: newBirthdayDay,
-								finished: false,
-							});
-							profile
-								.save()
-								.catch((err) => {
-									Sentry.captureException(err);
-									return interaction.editReply(
-										`申し訳ございません。内部エラーが発生しました。\n開発者(<@${process.env.botOwner}>)が対応しますので、しばらくお待ちください。\n\n----業務連絡---\nデータベースの更新時にエラーが発生しました。\nコンソールを確認してください。`,
-									);
-								})
-								.then(() => {
-									return interaction.editReply({
-										embeds: [
-											{
-												title: '新規登録完了！',
-												description: `あなたの誕生日を\`${newBirthdayMonth}月${newBirthdayDay}日\`に設定しました。`,
-												color: 0x0000ff,
-											},
-										],
-										flags: MessageFlags.Ephemeral,
-									});
-								});
-						} else {
-							// ユーザーDBに居る場合は、更新手続きを行う。
-							// ユーザーDBのserverIDsに登録されていない場合は、登録する。
-							let registered = true;
-							if (!users.serverIDs.includes(interaction.guild.id)) {
-								registered = false;
-								await userDB.updateOne(
-									{ _id: userId },
-									{ $push: { serverIDs: interaction.guild.id } },
-								);
-							}
-
-							// 古い情報を取得
-							const oldMonth = users.birthday_month;
-							const oldDay = users.birthday_day;
-							// 内容を更新
-							users.birthday_month = newBirthdayMonth;
-							users.birthday_day = newBirthdayDay;
-							users.finished = false;
-							users.save().then(() => {
-								return interaction.editReply({
-									embeds: [
-										{
-											title: registered
-												? '全サーバーにおける、誕生日の更新が完了しました！'
-												: 'このサーバーでのあなたの誕生日を祝う設定を有効にし、全サーバーにおける、誕生日の更新が完了しました！',
-											description: `あなたの誕生日を\`${oldMonth}月${oldDay}日\`から\`${newBirthdayMonth}月${newBirthdayDay}日\`に更新しました。`,
-											color: 0x10ff00,
-										},
-									],
-								});
-							});
-						}
-					} else {
-						return interaction.editReply({
-							embeds: [
-								{
-									title: 'エラー！',
-									description: `${newBirthdayMonth}月には、最大で${lastDay}日までしか存在しません。\n正しい月日使用して再度お試しください。`,
-									color: 0xff0000,
-								},
-							],
-						});
-					}
-				} else {
-					return interaction.editReply({
-						embeds: [
-							{
-								title: 'エラー！',
-								description: `1年は1～12月までしか存在しません。\n正しい月日を使用して再度お試しください。`,
-								color: 0xff0000,
-							},
-						],
-					});
-				}
+				// 誕生日情報を登録する
+				await registerBirthday(interaction, newBirthdayMonth, newBirthdayDay);
 			}
 		} catch (err) {
 			Sentry.setTag('Error Point', 'birthdayRegister');
