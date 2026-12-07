@@ -3,8 +3,9 @@ const { nodeProfilingIntegration } = require('@sentry/profiling-node');
 // .envがあれば読み込む(本番環境では環境変数を直接使用するため、無くてもよい)
 try {
 	process.loadEnvFile();
-} catch {
-	// .envが存在しない場合は無視
+} catch (err) {
+	// .envが存在しない場合のみ無視し、それ以外(権限エラー等)は再スローする
+	if (err.code !== 'ENOENT') throw err;
 }
 
 Sentry.init({
