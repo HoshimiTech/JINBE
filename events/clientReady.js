@@ -136,11 +136,15 @@ module.exports = async (client) => {
 			} catch (err) {
 				Sentry.setTag('Error Point', 'birthdayStatusReset');
 				Sentry.captureException(err);
-				await client.channels.cache
-					.get(errorNotificationChannelID)
-					.send(
-						'内部エラーが発生しました。\n年末の誕生日statusのリセット時にエラーが発生しました。コンソールを確認してください。',
-					);
+				try {
+					await client.channels.cache
+						.get(errorNotificationChannelID)
+						?.send(
+							'内部エラーが発生しました。\n年末の誕生日statusのリセット時にエラーが発生しました。コンソールを確認してください。',
+						);
+				} catch (notifyErr) {
+					Sentry.captureException(notifyErr);
+				}
 			}
 		},
 		{
