@@ -10,6 +10,8 @@ try {
 
 Sentry.init({
 	dsn: process.env.sentry_dsn,
+	// 未設定の場合は、Sentryのデフォルト値(production)が使用される
+	environment: process.env.sentry_environment || undefined,
 	integrations: [nodeProfilingIntegration()],
 	tracesSampleRate: 1.0,
 	profilesSampleRate: 1.0,
