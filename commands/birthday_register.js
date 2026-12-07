@@ -1,7 +1,6 @@
 const { MessageFlags, SlashCommandBuilder } = require('discord.js');
 const serverDB = require('../models/server_db.js');
 const { registerBirthday } = require('../lib/birthday_celebrate.js');
-require('dotenv').config({ quiet: true });
 const Sentry = require('@sentry/node');
 // for using sentry
 require('../instrument');

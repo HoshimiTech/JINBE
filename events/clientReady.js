@@ -4,7 +4,6 @@ const serverDB = require('../models/server_db.js');
 const { birthdayCheck } = require('../lib/birthday_celebrate.js');
 const cron = require('node-cron');
 const os = require('node:os');
-require('dotenv').config({ quiet: true });
 const Sentry = require('@sentry/node');
 // for using sentry
 require('../instrument');

@@ -4,7 +4,6 @@ const {
 	ButtonStyle,
 	MessageFlags,
 } = require('discord.js');
-require('dotenv').config({ quiet: true });
 const cooldown = new Map();
 const Sentry = require('@sentry/node');
 const serverDB = require('../models/server_db');

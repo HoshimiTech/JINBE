@@ -1,6 +1,11 @@
 const Sentry = require('@sentry/node');
 const { nodeProfilingIntegration } = require('@sentry/profiling-node');
-require('dotenv').config({ quiet: true });
+// .envがあれば読み込む(本番環境では環境変数を直接使用するため、無くてもよい)
+try {
+	process.loadEnvFile();
+} catch {
+	// .envが存在しない場合は無視
+}
 
 Sentry.init({
 	dsn: process.env.sentry_dsn,

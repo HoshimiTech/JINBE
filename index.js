@@ -1,8 +1,8 @@
 // for using sentry
 require('./instrument');
 
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
 const {
 	Client,
 	GatewayIntentBits,
@@ -16,10 +16,8 @@ const client = new Client({
 		GatewayIntentBits.GuildMembers,
 	],
 });
-const express = require('express');
-const app = express();
+const http = require('node:http');
 const mongoose = require('mongoose');
-require('dotenv').config({ quiet: true });
 const Sentry = require('@sentry/node');
 
 //機密情報取得
@@ -28,12 +26,14 @@ const mongodbToken = process.env.mongodb_token;
 const PORT = 8000;
 
 //サイト立ち上げ
-app.get('/', (req, res) => {
-	res.sendStatus(200);
-});
-app.listen(PORT, () => {
-	console.log(`Running on https://jinbe2-hoshimikan.koyeb.app/`);
-});
+http
+	.createServer((req, res) => {
+		res.statusCode = 200;
+		res.end('OK');
+	})
+	.listen(PORT, () => {
+		console.log(`Running on https://jinbe2-hoshimikan.koyeb.app/`);
+	});
 
 //コマンドをBOTに適応させる準備
 client.commands = [];
