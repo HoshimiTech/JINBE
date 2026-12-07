@@ -34,6 +34,8 @@ botOwner=
 
 # sentryの接続情報
 sentry_dsn=
+# sentryのenvironment(例: production, development。未設定の場合はproduction)
+sentry_environment=
 
 # URLの安全性をチェックする際に、1メッセージあたりに検査するURL数
 url_limit=10

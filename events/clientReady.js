@@ -1,10 +1,9 @@
 const { ActivityType, REST, Routes } = require('discord.js');
 const userDB = require('../models/user_db.js');
 const serverDB = require('../models/server_db.js');
+const { birthdayCheck } = require('../lib/birthday_celebrate.js');
 const cron = require('node-cron');
-const { formatToTimeZone } = require('date-fns-timezone');
 const os = require('node:os');
-require('dotenv').config({ quiet: true });
 const Sentry = require('@sentry/node');
 // for using sentry
 require('../instrument');
@@ -12,141 +11,6 @@ require('../instrument');
 const token = process.env.bot_token;
 const readyNotificationChannelID = process.env.readyNotificationChannelID;
 const errorNotificationChannelID = process.env.errorNotificationChannelID;
-const botOwner = process.env.botOwner;
-
-//誕生日チェック
-async function birthdayCheck(client) {
-	const FORMAT = 'MM-DD';
-	const now = new Date();
-	const today = formatToTimeZone(now, FORMAT, { timeZone: 'Asia/Tokyo' });
-	const todayMonth = today.split('-')[0];
-	const todayDay = String(today.split('-')[1]);
-	const model = await userDB.find({
-		birthday_month: todayMonth,
-		birthday_day: todayDay,
-		finished: false,
-	});
-
-	if (!model.length) {
-		console.log(
-			`祝福されていない、今日(${todayMonth}月${todayDay}日)誕生日の人は確認できませんでした。`,
-		);
-		return;
-	}
-
-	// 誕生日を迎えた全ユーザー分ループする
-	for (const key in model) {
-		// めでたい人の情報を取得して定義
-		const celebrateServerIDs = model[key].serverIDs;
-		const birthdayPeopleID = model[key]._id;
-		let dataDeleted = false;
-		const uncelebratedServers = [];
-
-		for (const celebrateServerID of celebrateServerIDs) {
-			const serverInfo = await serverDB.findById(celebrateServerID);
-			const birthdayCelebrateStatus = serverInfo?.birthday_celebrate?.status;
-			const birthdayCelebrateChannelID =
-				serverInfo?.birthday_celebrate?.channelID;
-			// サーバー情報が取得できなかった場合
-			if (
-				!serverInfo ||
-				(birthdayCelebrateStatus !== true && birthdayCelebrateStatus !== false)
-			) {
-				uncelebratedServers.push({
-					serverId: celebrateServerID,
-					serverName: serverInfo?.name || '不明なサーバー',
-				});
-
-				// ユーザーDBからの削除手続きを行う。
-				model[key].serverIDs = model[key].serverIDs.filter((serverID) => {
-					return serverID !== celebrateServerID;
-				});
-				try {
-					await model[key].save();
-
-					// serverIDsが何もなければデータ削除
-					if (model[key].serverIDs.length === 0) {
-						await model[key].deleteOne();
-						dataDeleted = true;
-						break; // 内側のループを抜ける
-					}
-				} catch (err) {
-					Sentry.setTag('Error Point', 'unregisteredBirthdayFromUnknownServer');
-					Sentry.captureException(err);
-				}
-			} else {
-				//誕生日を祝う
-				const celebrateChannel = await client.channels
-					.fetch(birthdayCelebrateChannelID)
-					.catch(() => null);
-				if (!celebrateChannel || typeof celebrateChannel.send !== 'function') {
-					continue;
-				}
-
-				celebrateChannel.send({
-					content: `<@${birthdayPeopleID}>`,
-					embeds: [
-						{
-							title: 'お誕生日おめでとうございます！',
-							description: `今日は、<@${birthdayPeopleID}>さんのお誕生日です！`,
-							color: 0xff00ff,
-							thumbnail: {
-								url: 'attachment://happy_birthday.png',
-							},
-						},
-					],
-					files: [
-						{
-							attachment: './images/jinbe_ome.png',
-							name: 'happy_birthday.png',
-						},
-					],
-				});
-			}
-		}
-
-		// 誕生日が祝えなかったサーバーをまとめて通知する
-		if (uncelebratedServers.length > 0) {
-			try {
-				const celebratedUser = await client.users.fetch(birthdayPeopleID);
-
-				await celebratedUser
-					.send(
-						`🎉お誕生日おめでとうございます！🎉\n\n以下のサーバーにおいて、サーバーデータの取得に失敗したため、誕生日を祝うことができませんでした。\nサーバー管理者に再設定を依頼してください。\n\n※なお、あなたのこのメッセージをもって、このサーバーに関連付けされたあなたの誕生日情報は削除されます。サーバー管理者が再設定したら、あなた自身も再度設定してください。\n\n${uncelebratedServers.map((server) => `- ${server.serverName} (${server.serverId})`).join('\n')}`,
-					)
-					.catch((err) => {
-						// エラーコード50007: ユーザーにDMを送信できません
-						// エラーコード10013: ユーザーが見つかりません
-						if (err.code === 50007 || err.code === 10013) {
-							return;
-						}
-						// それ以外のエラーは再スロー（外側のtry/catchとSentryでキャッチされる）
-						throw err;
-					});
-			} catch (err) {
-				Sentry.setTag('Error Point', 'notifyUserBirthdayCelebrationDisabled');
-				Sentry.captureException(err);
-			}
-		}
-
-		// データが削除された場合は、status更新をスキップ
-		if (dataDeleted) continue;
-
-		//status更新
-		model[key].finished = true;
-		try {
-			await model[key].save();
-		} catch (err) {
-			Sentry.setTag('Error Point', 'birthdayStatusUpdateWhenCelebrated');
-			Sentry.captureException(err);
-			client.channels.cache
-				.get(errorNotificationChannelID)
-				.send(
-					`<@${botOwner}>\n誕生日statusの更新時にエラーが発生しました。コンソールを確認してください。\n\nエラー情報: ユーザーID: ${birthdayPeopleID}`,
-				);
-		}
-	}
-}
 
 module.exports = async (client) => {
 	const rest = new REST({ version: '10' }).setToken(token);
@@ -260,36 +124,28 @@ module.exports = async (client) => {
 		'59 23 31 12 *',
 		async () => {
 			//12/31 23:59にリセット
-			await userDB
-				.find({ finished: true })
-				.catch((err) => {
-					Sentry.setTag('Error Point', 'birthdayStatusReset');
-					Sentry.captureException(err);
-					client.channels.cache
+			try {
+				const allUsers = await userDB.find({ finished: true });
+
+				for (const user of allUsers) {
+					user.finished = false;
+					await user.save();
+				}
+
+				console.log('年末の誕生日statusのリセットが完了しました。');
+			} catch (err) {
+				Sentry.setTag('Error Point', 'birthdayStatusReset');
+				Sentry.captureException(err);
+				try {
+					await client.channels.cache
 						.get(errorNotificationChannelID)
-						.send(
+						?.send(
 							'内部エラーが発生しました。\n年末の誕生日statusのリセット時にエラーが発生しました。コンソールを確認してください。',
 						);
-					return;
-				})
-				.then(async (model) => {
-					//status更新
-					for (const key in model) {
-						model[key].finished = false;
-						try {
-							await model[key].save();
-							console.log('done');
-						} catch (err) {
-							Sentry.setTag('Error Point', 'birthdayStatusResetSaveDB');
-							Sentry.captureException(err);
-							return client.channels.cache
-								.get(errorNotificationChannelID)
-								.send(
-									'内部エラーが発生しました。\n年末の誕生日statusのリセット時にエラーが発生しました。コンソールを確認してください。',
-								);
-						}
-					}
-				});
+				} catch (notifyErr) {
+					Sentry.captureException(notifyErr);
+				}
+			}
 		},
 		{
 			timezone: 'Asia/Tokyo',

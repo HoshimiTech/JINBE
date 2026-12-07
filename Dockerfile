@@ -1,4 +1,4 @@
-FROM node:24
+FROM node:26
 
 # アプリケーションディレクトリを作成する
 WORKDIR /usr/src/app
